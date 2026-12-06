@@ -175,12 +175,18 @@ export class PromptOutputComponent {
 
   // Markdown から完成イメージの表示用HTMLを生成する。
   protected readonly mainQuestionOutput = computed(() =>
-    marked.parse(this.mainQuestion())
+    marked.parse(this.mainQuestion(), { async: false })
   );
 
   // フィールド入力をプレビュー用HTMLに整形する。
   protected readonly fieldsOutputForDisplay = computed(() =>
-    this.buildFieldsOutput(this.fields())
+    this.fields()
+      .filter((field) => field.title.trim() || field.content.trim())
+      .map(({ id, title, content }) => ({
+        id,
+        title,
+        html: marked.parse(content, { async: false }),
+      }))
   );
   // 入力済みの内容があるときだけドキュメントプレビューを表示する。
   protected readonly hasPreviewContent = computed(
@@ -207,8 +213,7 @@ export class PromptOutputComponent {
 
   // 画面内容をクリップボードへコピーし、履歴へ保存する。
   protected copyToClipboard(): Promise<void> {
-    const mainQuestionFormatted = this.mainQuestion().trim();
-    const outputText = this.buildOutputText(mainQuestionFormatted, this.fields());
+    const outputText = this.buildOutputText(this.mainQuestion(), this.fields());
     const snapshot = this.createSnapshot();
 
     return navigator.clipboard
@@ -600,26 +605,10 @@ export class PromptOutputComponent {
   // 出力用のテキストをヘッダー付きで組み立てる。
   private buildOutputText(mainQuestion: string, fields: Field[]): string {
     const fieldsFormatted = fields
-      .map((field) => `## ${field.title}\n\`\`\`\n${field.content}\n\`\`\``)
+      .map((field) => `## ${field.title}\n\n${field.content}`)
       .join('\n\n');
 
     return `${mainQuestion}\n\n${fieldsFormatted}`;
-  }
-
-  // プレビュー用のHTML断片を生成する。
-  private buildFieldsOutput(fields: Field[]): string {
-    return fields
-      .filter(
-        (field) => field.title.trim().length > 0 || field.content.trim().length > 0
-      )
-      .map(
-        (field) =>
-          `<section class="preview-field">
-             <h2>${field.title}</h2>
-             <pre><code>${field.content}</code></pre>
-           </section>`
-      )
-      .join('');
   }
 
   // 履歴に保存するための現在スナップショットを作る。

@@ -56,7 +56,7 @@ describe('PromptOutputComponent', () => {
     fireEvent.click(screen.getByRole('button', { name: '完成イメージ' }));
     fixture.detectChanges();
     expect(screen.getByText('ここにプレビューが表示されます')).toBeTruthy();
-    expect((component as any).fieldsOutputForDisplay()).toBe('');
+    expect((component as any).fieldsOutputForDisplay()).toEqual([]);
   });
 
   it('入力内容の変更がプレビュー出力に反映される', async () => {
@@ -119,22 +119,24 @@ describe('PromptOutputComponent', () => {
     const component = fixture.componentInstance as PromptOutputComponent;
     const store = fixture.debugElement.injector.get(PromptFormStore);
 
-    store.setMainQuestion('Question');
+    const mainMarkdown = '  **Question**  ';
+    const fieldMarkdown = '- **Content**\n\n```ts\nconst value = 1;\n```\n';
+    store.setMainQuestion(mainMarkdown);
     store.setBrowserTabTitle('Explicit Tab');
     store.setFields([
-      { id: 1, title: 'Title', content: 'Content', expanded: true },
+      { id: 1, title: 'Title', content: fieldMarkdown, expanded: true },
     ]);
 
     await (component as any).copyToClipboard();
 
-    const expectedOutput = 'Question\n\n## Title\n```\nContent\n```';
+    const expectedOutput = `${mainMarkdown}\n\n## Title\n\n${fieldMarkdown}`;
     expect(writeText).toHaveBeenCalledWith(expectedOutput);
     expect(addHistorySpy).toHaveBeenCalledWith(
       expectedOutput,
       jasmine.objectContaining({
-        mainQuestion: 'Question',
+        mainQuestion: mainMarkdown,
         browserTabTitle: 'Explicit Tab',
-        fields: [jasmine.objectContaining({ title: 'Title', content: 'Content' })],
+        fields: [jasmine.objectContaining({ title: 'Title', content: fieldMarkdown })],
       })
     );
     expect((component as any).copySuccess()).toBeTrue();

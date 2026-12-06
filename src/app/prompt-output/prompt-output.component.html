@@ -163,7 +163,14 @@
     } @else {
     <article id="output" class="preview-document">
       <div id="main-question-output" [innerHTML]="mainQuestionOutput()"></div>
-      <div id="fields-output" [innerHTML]="fieldsOutputForDisplay()"></div>
+      <div id="fields-output">
+        @for (field of fieldsOutputForDisplay(); track field.id) {
+        <section class="preview-field">
+          <h2>{{ field.title }}</h2>
+          <div [innerHTML]="field.html"></div>
+        </section>
+        }
+      </div>
     </article>
     }
   </div>

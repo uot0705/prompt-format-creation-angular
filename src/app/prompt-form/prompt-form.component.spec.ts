@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/angular';
+import { fireEvent, render, screen, within } from '@testing-library/angular';
 import { PromptFormComponent } from './prompt-form.component';
 import { PromptFormStore } from './prompt-form.store';
 
@@ -50,11 +50,20 @@ describe('PromptFormComponent', () => {
       '```',
       'コードブロック',
       '```',
+      '',
+      '| 列 |',
+      '| --- |',
+      '| 値 |',
+      '',
+      '~~取り消し~~ https://example.org',
+      '',
+      '- [x] 完了',
     ].join('\n');
     fireEvent.input(input, { target: { value: markdown } });
     const start = markdown.indexOf('本文');
     input.setSelectionRange(start, start + 2);
-    fireEvent.click(screen.getByRole('button', { name: '太字' }));
+    const toolbar = screen.getByRole('group', { name: '質問内容のMarkdown書式' });
+    fireEvent.click(within(toolbar).getByRole('button', { name: '太字' }));
     await fixture.whenStable();
     expect(store.mainQuestion()).toBe(markdown.replace('本文', '**本文**'));
     expect(input.value.slice(input.selectionStart, input.selectionEnd)).toBe('本文');
@@ -70,6 +79,10 @@ describe('PromptFormComponent', () => {
     expect(preview.querySelector('pre code')?.textContent).toBe('コードブロック\n');
     expect(preview.querySelector('ul li')?.textContent).toBe('箇条書き');
     expect(preview.querySelector('ol li')?.textContent).toBe('番号付き');
+    expect(preview.querySelector('table td')?.textContent).toBe('値');
+    expect(preview.querySelector('del')?.textContent).toBe('取り消し');
+    expect(preview.querySelector('a[href="https://example.org"]')?.textContent).toBe('https://example.org');
+    expect(preview.querySelector('input[type="checkbox"]')).toBeNull();
   });
 
   it('質問本文の箇条書きを続け、空の項目で通常入力に戻る', async () => {
@@ -111,6 +124,62 @@ describe('PromptFormComponent', () => {
     expect(fireEvent.keyDown(input, { key: 'Enter' })).toBeFalse();
     expect(input.value).toBe('- 項目\n- ');
   });
+
+  for (const scenario of ['既存', '新規追加'] as const) {
+    it(`${scenario}のフィールドでMarkdown編集・箇条書き・プレビュー・JSON保存が使える`, async () => {
+      const { container, fixture } = await render(PromptFormComponent, {
+        providers: [PromptFormStore],
+      });
+      const store = fixture.debugElement.injector.get(PromptFormStore);
+      store.setFields([{ id: 9, title: '既存', content: '# 保存済み', expanded: true }]);
+      fixture.detectChanges();
+      if (scenario === '新規追加') {
+        fireEvent.click(screen.getByRole('button', { name: 'フィールドを追加' }));
+      }
+
+      const index = scenario === '既存' ? 0 : 1;
+      const input = getContentTextareas(container)[index];
+      const original = '# 見出し\n\n- 項目';
+      fireEvent.input(input, { target: { value: original } });
+      input.setSelectionRange(original.length - 2, original.length);
+      fireEvent.click(within(getFieldContainers(container)[index]).getByRole('button', { name: '太字' }));
+      expect(input.value).toBe('# 見出し\n\n- **項目**');
+      expect(input.value.slice(input.selectionStart, input.selectionEnd)).toBe('項目');
+      input.setSelectionRange(input.value.length, input.value.length);
+
+      fireEvent.compositionStart(input);
+      expect(fireEvent.keyDown(input, { key: 'Enter' })).toBeTrue();
+      fireEvent.compositionEnd(input, { data: '項目' });
+      expect(fireEvent.keyDown(input, { key: 'Enter', isComposing: true })).toBeTrue();
+      expect(fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 })).toBeTrue();
+      expect(input.value).toBe('# 見出し\n\n- **項目**');
+
+      expect(fireEvent.keyDown(input, { key: 'Enter' })).toBeFalse();
+      expect(input.value).toBe('# 見出し\n\n- **項目**\n- ');
+      expect(fireEvent.keyDown(input, { key: 'Enter' })).toBeFalse();
+      const markdown = '# 見出し\n\n- **項目**\n';
+      expect(input.value).toBe(markdown);
+      expect(fireEvent.keyDown(input, { key: 'Enter' })).toBeTrue();
+      expect(store.fields()[index].content).toBe(markdown);
+      expect(store.mainQuestion()).toBe('');
+      if (index === 1) {
+        expect(store.fields()[0].content).toBe('# 保存済み');
+      }
+
+      fireEvent.click(screen.getByRole('button', { name: '完成イメージ' }));
+      const preview = container.querySelectorAll('#fields-output .preview-field')[index];
+      expect(preview.querySelector('h1')?.textContent).toBe('見出し');
+      expect(preview.querySelector('ul li strong')?.textContent).toBe('項目');
+      fireEvent.click(screen.getByRole('button', { name: '完成イメージを閉じる' }));
+
+      const createObjectURL = spyOn(URL, 'createObjectURL').and.returnValue('blob:test');
+      spyOn(HTMLAnchorElement.prototype, 'click');
+      fireEvent.click(screen.getByRole('button', { name: 'インポートとエクスポート' }));
+      fireEvent.click(screen.getByRole('menuitem', { name: 'エクスポート' }));
+      const exported = createObjectURL.calls.mostRecent().args[0] as Blob;
+      expect(JSON.parse(await exported.text()).payload.fields[index].content).toBe(markdown);
+    });
+  }
 
   it('エラー相談プリセットで質問とフィールドが置き換わる', async () => {
     stubDateNow();

@@ -54,18 +54,16 @@
     </div>
     <div class="markdown-actions" role="group" aria-label="質問内容のMarkdown書式">
       @for (action of markdownActions; track action.label) {
-        <button type="button" aria-controls="main-question" (click)="applyMarkdown(questionInput, action)">
+        <button type="button" aria-controls="main-question" (click)="questionEditor.applyMarkdown(action)">
           {{ action.label }}
         </button>
       }
     </div>
     <label class="visually-hidden" for="main-question">質問内容</label>
     <textarea
-      #questionInput
+      appMarkdownEditor
+      #questionEditor="markdownEditor"
       id="main-question"
-      (compositionstart)="composingMainQuestion = true"
-      (compositionend)="composingMainQuestion = false"
-      (keydown)="handleMainQuestionKeydown($event, questionInput)"
       name="mainQuestion"
       rows="7"
       [ngModel]="mainQuestion()"
@@ -178,7 +176,16 @@
           <label class="visually-hidden" [for]="'field-body-' + field.id">
             フィールド{{ index + 1 }}の内容
           </label>
+          <div class="markdown-actions" role="group" [attr.aria-label]="'フィールド' + (index + 1) + 'のMarkdown書式'">
+            @for (action of markdownActions; track action.label) {
+              <button type="button" [attr.aria-controls]="'field-body-' + field.id" (click)="fieldEditor.applyMarkdown(action)">
+                {{ action.label }}
+              </button>
+            }
+          </div>
           <textarea
+            appMarkdownEditor
+            #fieldEditor="markdownEditor"
             class="field-content-textarea"
             [id]="'field-body-' + field.id"
             [value]="field.content"
