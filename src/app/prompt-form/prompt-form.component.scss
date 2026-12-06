@@ -101,6 +101,27 @@
   }
 }
 
+.markdown-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+
+  button {
+    padding: 0.35rem 0.65rem;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-sm);
+    background: var(--color-surface-solid);
+    color: var(--color-text);
+    font-size: 0.75rem;
+
+    &:hover {
+      background: var(--color-accent-soft);
+      color: var(--color-accent);
+    }
+  }
+}
+
 #main-question {
   min-height: 10rem;
 }

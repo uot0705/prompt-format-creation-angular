@@ -30,6 +30,88 @@ const stubDateNow = (): void => {
 };
 
 describe('PromptFormComponent', () => {
+  it('質問本文の選択範囲にMarkdownを挿入し、既存の完成イメージに反映する', async () => {
+    const { container, fixture } = await render(PromptFormComponent, {
+      providers: [PromptFormStore],
+    });
+    const store = fixture.debugElement.injector.get(PromptFormStore);
+    const input = getMainQuestionTextarea(container);
+    const markdown = [
+      '# 見出し',
+      '',
+      '本文と *斜体*、[リンク](https://example.com)、`コード`',
+      '',
+      '> 引用',
+      '',
+      '- 箇条書き',
+      '',
+      '1. 番号付き',
+      '',
+      '```',
+      'コードブロック',
+      '```',
+    ].join('\n');
+    fireEvent.input(input, { target: { value: markdown } });
+    const start = markdown.indexOf('本文');
+    input.setSelectionRange(start, start + 2);
+    fireEvent.click(screen.getByRole('button', { name: '太字' }));
+    await fixture.whenStable();
+    expect(store.mainQuestion()).toBe(markdown.replace('本文', '**本文**'));
+    expect(input.value.slice(input.selectionStart, input.selectionEnd)).toBe('本文');
+
+    fireEvent.click(screen.getByRole('button', { name: '完成イメージ' }));
+    const preview = container.querySelector('#main-question-output')!;
+    expect(preview.querySelector('h1')?.textContent).toBe('見出し');
+    expect(preview.querySelector('strong')?.textContent).toBe('本文');
+    expect(preview.querySelector('em')?.textContent).toBe('斜体');
+    expect(preview.querySelector('a')?.getAttribute('href')).toBe('https://example.com');
+    expect(preview.querySelector('blockquote')?.textContent?.trim()).toBe('引用');
+    expect(preview.querySelector('p code')?.textContent).toBe('コード');
+    expect(preview.querySelector('pre code')?.textContent).toBe('コードブロック\n');
+    expect(preview.querySelector('ul li')?.textContent).toBe('箇条書き');
+    expect(preview.querySelector('ol li')?.textContent).toBe('番号付き');
+  });
+
+  it('質問本文の箇条書きを続け、空の項目で通常入力に戻る', async () => {
+    const { container, fixture } = await render(PromptFormComponent, {
+      providers: [PromptFormStore],
+    });
+    const store = fixture.debugElement.injector.get(PromptFormStore);
+    const input = getMainQuestionTextarea(container);
+    fireEvent.input(input, { target: { value: '- 項目\n後続行' } });
+    input.setSelectionRange(4, 4);
+
+    expect(fireEvent.keyDown(input, { key: 'Enter' })).toBeFalse();
+    expect(input.value).toBe('- 項目\n- \n後続行');
+    expect(input.selectionStart).toBe(7);
+    expect(store.mainQuestion()).toBe(input.value);
+
+    expect(fireEvent.keyDown(input, { key: 'Enter' })).toBeFalse();
+    expect(input.value).toBe('- 項目\n\n後続行');
+    expect(input.selectionStart).toBe(5);
+    expect(store.mainQuestion()).toBe(input.value);
+    expect(fireEvent.keyDown(input, { key: 'Enter' })).toBeTrue();
+  });
+
+  it('日本語IMEの変換確定Enterでは箇条書きを操作しない', async () => {
+    const { container } = await render(PromptFormComponent, {
+      providers: [PromptFormStore],
+    });
+    const input = getMainQuestionTextarea(container);
+    fireEvent.input(input, { target: { value: '- 項目' } });
+    input.setSelectionRange(4, 4);
+
+    fireEvent.compositionStart(input);
+    expect(fireEvent.keyDown(input, { key: 'Enter' })).toBeTrue();
+    fireEvent.compositionEnd(input, { data: '項目' });
+    expect(fireEvent.keyDown(input, { key: 'Enter', isComposing: true })).toBeTrue();
+    expect(fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 })).toBeTrue();
+    expect(input.value).toBe('- 項目');
+
+    expect(fireEvent.keyDown(input, { key: 'Enter' })).toBeFalse();
+    expect(input.value).toBe('- 項目\n- ');
+  });
+
   it('エラー相談プリセットで質問とフィールドが置き換わる', async () => {
     stubDateNow();
     const { container, fixture } = await render(PromptFormComponent, {
