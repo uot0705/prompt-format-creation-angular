@@ -8,9 +8,11 @@ export const MARKDOWN_ACTIONS = [
   { label: '引用', prefix: '> ', line: true },
   { label: 'コード', prefix: '`', suffix: '`' },
   { label: 'コードブロック', prefix: '```\n', suffix: '\n```', line: true, block: true },
-  { label: '箇条書き', prefix: '- ', line: true },
-  { label: '番号付きリスト', prefix: '1. ', line: true },
+  { label: '箇条書き', list: 'bullet' },
+  { label: '番号付きリスト', list: 'ordered' },
 ] as const;
+
+const LIST_ITEM = /^([ \t]*)([-+*]|(\d+)([.)]))([ \t]|$)/;
 
 type MarkdownAction = (typeof MARKDOWN_ACTIONS)[number];
 
@@ -31,6 +33,10 @@ export class MarkdownEditorDirective {
     if (this.composing) return;
 
     const textarea = this.element.nativeElement;
+    if ('list' in action) {
+      this.applyList(textarea, action.list);
+      return;
+    }
 
     const { value, selectionStart, selectionEnd } = textarea;
     const start = 'line' in action && selectionStart > 0
@@ -45,6 +51,39 @@ export class MarkdownEditorDirective {
     textarea.focus({ preventScroll: true });
     textarea.setRangeText(prefix + selected + suffix, start, end);
     textarea.setSelectionRange(start + prefix.length, start + prefix.length + selected.length);
+    textarea.dispatchEvent(new Event('input', { bubbles: true }));
+  }
+
+  private applyList(textarea: HTMLTextAreaElement, list: 'bullet' | 'ordered'): void {
+    const { value, selectionStart, selectionEnd } = textarea;
+    const start = selectionStart === 0 ? 0 : value.lastIndexOf('\n', selectionStart - 1) + 1;
+    // 選択範囲が次の行頭で終わる場合、その行は書式変更に含めない。
+    const lastSelected = Math.max(selectionStart, selectionEnd - 1);
+    const nextBreak = value.indexOf('\n', lastSelected);
+    const end = nextBreak === -1 ? value.length : nextBreak;
+    const lines = value.slice(start, end).split('\n');
+
+    const converted = lines.map((line, index) => {
+      const item = LIST_ITEM.exec(line);
+      const indent = item?.[1] ?? /^[ \t]*/.exec(line)![0];
+      const oldPrefixLength = item?.[0].length ?? indent.length;
+      const marker = list === 'ordered' ? `${index + 1}.` : '-';
+      const prefix = indent + marker + (item?.[5] || ' ');
+      return { text: prefix + line.slice(oldPrefixLength), prefix, oldPrefixLength };
+    });
+
+    const first = converted[0];
+    const last = converted[converted.length - 1];
+    const newStart = start + first.prefix.length +
+      Math.max(0, selectionStart - start - first.oldPrefixLength);
+    const replacement = converted.map(line => line.text).join('\n');
+    const lastLineStart = end - lines[lines.length - 1].length;
+    const newEnd = start + replacement.length - last.text.length + last.prefix.length +
+      Math.max(0, selectionEnd - lastLineStart - last.oldPrefixLength);
+
+    textarea.focus({ preventScroll: true });
+    textarea.setRangeText(replacement, start, end);
+    textarea.setSelectionRange(newStart, newEnd);
     textarea.dispatchEvent(new Event('input', { bubbles: true }));
   }
 
@@ -63,12 +102,15 @@ export class MarkdownEditorDirective {
     const lineStart = value.lastIndexOf('\n', caret - 1) + 1;
     const nextBreak = value.indexOf('\n', caret);
     const lineEnd = nextBreak === -1 ? value.length : nextBreak;
-    const item = /^([ \t]*- )([^\n]*)$/.exec(value.slice(lineStart, lineEnd));
-    if (!item || caret < lineStart + item[1].length) return;
+    const line = value.slice(lineStart, lineEnd);
+    const item = LIST_ITEM.exec(line);
+    if (!item || caret < lineStart + item[0].length) return;
 
+    const [, indent, marker, number, delimiter] = item;
     event.preventDefault();
-    if (item[2].trim()) {
-      textarea.setRangeText('\n' + item[1], caret, caret, 'end');
+    if (line.slice(item[0].length).trim()) {
+      const nextMarker = number === undefined ? marker : `${Number(number) + 1}${delimiter}`;
+      textarea.setRangeText(`\n${indent}${nextMarker} `, caret, caret, 'end');
     } else {
       textarea.setRangeText('', lineStart, lineEnd, 'end');
     }
