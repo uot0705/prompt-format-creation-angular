@@ -125,6 +125,68 @@ describe('PromptFormComponent', () => {
     expect(input.value).toBe('- 項目\n- ');
   });
 
+  for (const scenario of ['メイン', '既存', '新規追加'] as const) {
+    it(`${scenario}の本文で番号付きリストを継続・終了し、本文を保持して形式を切り替える`, async () => {
+      const { container, fixture } = await render(PromptFormComponent, {
+        providers: [PromptFormStore],
+      });
+      const store = fixture.debugElement.injector.get(PromptFormStore);
+      store.setFields([{ id: 9, title: '既存', content: '', expanded: true }]);
+      fixture.detectChanges();
+      if (scenario === '新規追加') {
+        fireEvent.click(screen.getByRole('button', { name: 'フィールドを追加' }));
+      }
+
+      const index = scenario === '既存' ? 0 : 1;
+      const input = scenario === 'メイン'
+        ? getMainQuestionTextarea(container)
+        : getContentTextareas(container)[index];
+      const toolbar = scenario === 'メイン'
+        ? screen.getByRole('group', { name: '質問内容のMarkdown書式' })
+        : getFieldContainers(container)[index];
+      const numbered = within(toolbar).getByRole('button', { name: '番号付きリスト' });
+      const bullet = within(toolbar).getByRole('button', { name: '箇条書き' });
+
+      fireEvent.click(numbered);
+      expect(input.value).toBe('1. ');
+      expect(input.selectionStart).toBe(3);
+      fireEvent.input(input, { target: { value: '1. **最初**' } });
+      input.setSelectionRange(input.value.length, input.value.length);
+      fireEvent.compositionStart(input);
+      expect(fireEvent.keyDown(input, { key: 'Enter' })).toBeTrue();
+      fireEvent.compositionEnd(input, { data: '最初' });
+      expect(fireEvent.keyDown(input, { key: 'Enter', isComposing: true })).toBeTrue();
+      expect(fireEvent.keyDown(input, { key: 'Enter', keyCode: 229 })).toBeTrue();
+      expect(input.value).toBe('1. **最初**');
+
+      expect(fireEvent.keyDown(input, { key: 'Enter' })).toBeFalse();
+      expect(input.value).toBe('1. **最初**\n2. ');
+      fireEvent.input(input, { target: { value: input.value + '次' } });
+      input.setSelectionRange(input.value.length, input.value.length);
+      expect(fireEvent.keyDown(input, { key: 'Enter' })).toBeFalse();
+      expect(input.value).toBe('1. **最初**\n2. 次\n3. ');
+      expect(fireEvent.keyDown(input, { key: 'Enter' })).toBeFalse();
+      const markdown = '1. **最初**\n2. 次\n';
+      expect(input.value).toBe(markdown);
+      expect(input.selectionStart).toBe(markdown.length);
+      expect(fireEvent.keyDown(input, { key: 'Enter' })).toBeTrue();
+
+      input.setSelectionRange(0, markdown.length);
+      fireEvent.click(bullet);
+      expect(input.value).toBe('- **最初**\n- 次\n');
+      fireEvent.click(numbered);
+      expect(input.value).toBe(markdown);
+      expect(scenario === 'メイン' ? store.mainQuestion() : store.fields()[index].content).toBe(markdown);
+
+      fireEvent.click(screen.getByRole('button', { name: '完成イメージ' }));
+      const preview = scenario === 'メイン'
+        ? container.querySelector('#main-question-output')!
+        : container.querySelectorAll('#fields-output .preview-field')[index];
+      expect(Array.from(preview.querySelectorAll('ol li'), item => item.textContent))
+        .toEqual(['最初', '次']);
+    });
+  }
+
   for (const scenario of ['既存', '新規追加'] as const) {
     it(`${scenario}のフィールドでMarkdown編集・箇条書き・プレビュー・JSON保存が使える`, async () => {
       const { container, fixture } = await render(PromptFormComponent, {
