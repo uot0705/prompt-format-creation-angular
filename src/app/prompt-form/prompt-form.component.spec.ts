@@ -106,6 +106,43 @@ describe('PromptFormComponent', () => {
     expect(fireEvent.keyDown(input, { key: 'Enter' })).toBeTrue();
   });
 
+  it('箇条書きでTabを押すと項目がインデントされ、Shift+Tabで戻る', async () => {
+    const { container } = await render(PromptFormComponent, {
+      providers: [PromptFormStore],
+    });
+    const input = getMainQuestionTextarea(container);
+    fireEvent.input(input, { target: { value: '- 一つ目\n- 二つ目\n- 三つ目' } });
+    input.setSelectionRange(9, 9);
+
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBeFalse();
+    expect(input.value).toBe('- 一つ目\n  - 二つ目\n- 三つ目');
+    expect(input.selectionStart).toBe(11);
+
+    expect(fireEvent.keyDown(input, { key: 'Tab', shiftKey: true })).toBeFalse();
+    expect(input.value).toBe('- 一つ目\n- 二つ目\n- 三つ目');
+    expect(input.selectionStart).toBe(9);
+
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBeFalse();
+    fireEvent.click(screen.getByRole('button', { name: '完成イメージ' }));
+    const preview = container.querySelector('#main-question-output')!;
+    expect(preview.querySelector('ul ul li')?.textContent).toBe('二つ目');
+  });
+
+  it('リスト以外の行とインデントのない項目ではTabの通常動作を妨げない', async () => {
+    const { container } = await render(PromptFormComponent, {
+      providers: [PromptFormStore],
+    });
+    const input = getMainQuestionTextarea(container);
+    fireEvent.input(input, { target: { value: 'ただの文\n- 項目' } });
+    input.setSelectionRange(3, 3);
+    expect(fireEvent.keyDown(input, { key: 'Tab' })).toBeTrue();
+    expect(input.value).toBe('ただの文\n- 項目');
+
+    input.setSelectionRange(8, 8);
+    expect(fireEvent.keyDown(input, { key: 'Tab', shiftKey: true })).toBeTrue();
+    expect(input.value).toBe('ただの文\n- 項目');
+  });
+
   it('日本語IMEの変換確定Enterでは箇条書きを操作しない', async () => {
     const { container } = await render(PromptFormComponent, {
       providers: [PromptFormStore],
